@@ -26,16 +26,17 @@ pub enum CetologiaError {
     },
 
     /// The SSE body read failed in transport (connection reset, truncated
-    /// chunk, body decode error, or truncated final line).
+    /// chunk, or body decode error).
     ///
     /// This error is transient: the caller may retry the request if it has not
     /// acted on earlier output from the stream.
     #[error("Stream error: {0}")]
     StreamTransport(String),
 
-    /// An SSE line exceeded the codec's maximum line length.
+    /// The SSE stream could not be decoded: a line was not valid UTF-8, or
+    /// exceeded the codec's maximum line length (none is configured today).
     ///
-    /// This error is not transient.
+    /// This error is not transient: retrying would hit the same bytes.
     #[error("Stream error: {0}")]
     StreamProtocol(String),
 
@@ -46,6 +47,9 @@ pub enum CetologiaError {
 
 impl CetologiaError {
     /// Returns `true` only for [`CetologiaError::StreamTransport`].
+    ///
+    /// Non-UTF-8 lines and over-long lines are [`CetologiaError::StreamProtocol`]
+    /// and return `false`.
     ///
     /// This does not cover [`CetologiaError::Http`] connect/timeout errors or
     /// [`CetologiaError::Api`] 429/5xx responses, which callers classify

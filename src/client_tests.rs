@@ -205,11 +205,25 @@ fn parse_sse_event_classifies_max_line_length_as_protocol() -> Result<()> {
 }
 
 #[test]
-fn parse_sse_event_classifies_invalid_data_io_as_transport() -> Result<()> {
+fn parse_sse_event_classifies_invalid_data_io_as_protocol() -> Result<()> {
     let err = LinesCodecError::Io(io::Error::new(
         io::ErrorKind::InvalidData,
         "Unable to decode input as UTF8",
     ));
+
+    let parsed = CetologiaClient::parse_sse_event(Err(err));
+
+    let Some(Err(err)) = parsed else {
+        return Err("expected Some(Err(_)) from parse_sse_event".into());
+    };
+    assert!(!err.is_transient_stream_error());
+    assert!(matches!(err, CetologiaError::StreamProtocol(_)));
+    Ok(())
+}
+
+#[test]
+fn parse_sse_event_classifies_other_io_as_transport() -> Result<()> {
+    let err = LinesCodecError::Io(io::Error::other("connection reset by peer"));
 
     let parsed = CetologiaClient::parse_sse_event(Err(err));
 
