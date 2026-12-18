@@ -101,7 +101,7 @@ impl CetologiaClient {
             Ok(ev) => ev,
             Err(e) => {
                 tracing::warn!(error = ?e, "SSE stream error");
-                return Some(Err(CetologiaError::Stream(format_lines_codec_error(&e))));
+                return Some(Err(lines_codec_error_to_client_error(&e)));
             }
         };
 
@@ -221,6 +221,15 @@ impl CetologiaClientBuilder {
             base_url: self.base_url,
             client,
         }
+    }
+}
+
+/// Classifies a [`LinesCodecError`] by variant into a [`CetologiaError`].
+fn lines_codec_error_to_client_error(err: &LinesCodecError) -> CetologiaError {
+    let message = format_lines_codec_error(err);
+    match err {
+        LinesCodecError::Io(_) => CetologiaError::StreamTransport(message),
+        LinesCodecError::MaxLineLengthExceeded => CetologiaError::StreamProtocol(message),
     }
 }
 

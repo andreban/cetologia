@@ -116,8 +116,9 @@ async fn chat_stream_truncated_chunked_response_preserves_error_source_chain() -
     server.await??;
 
     assert!(err.to_string().starts_with("Stream error: "));
-    let CetologiaError::Stream(msg) = err else {
-        return Err(format!("expected CetologiaError::Stream, got {err:?}").into());
+    assert!(err.is_transient_stream_error());
+    let CetologiaError::StreamTransport(msg) = err else {
+        return Err(format!("expected CetologiaError::StreamTransport, got {err:?}").into());
     };
     let rest = msg
         .strip_prefix("error decoding response body: ")

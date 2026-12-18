@@ -25,13 +25,34 @@ pub enum CetologiaError {
         code: Option<String>,
     },
 
-    /// Streaming / SSE decoding error.
+    /// The SSE body read failed in transport (connection reset, truncated
+    /// chunk, body decode error, or truncated final line).
+    ///
+    /// This error is transient: the caller may retry the request if it has not
+    /// acted on earlier output from the stream.
     #[error("Stream error: {0}")]
-    Stream(String),
+    StreamTransport(String),
+
+    /// An SSE line exceeded the codec's maximum line length.
+    ///
+    /// This error is not transient.
+    #[error("Stream error: {0}")]
+    StreamProtocol(String),
 
     /// Invalid request error before sending.
     #[error("Invalid request: {0}")]
     InvalidRequest(String),
+}
+
+impl CetologiaError {
+    /// Returns `true` only for [`CetologiaError::StreamTransport`].
+    ///
+    /// This does not cover [`CetologiaError::Http`] connect/timeout errors or
+    /// [`CetologiaError::Api`] 429/5xx responses, which callers classify
+    /// themselves.
+    pub fn is_transient_stream_error(&self) -> bool {
+        matches!(self, Self::StreamTransport(_))
+    }
 }
 
 /// Convenience type alias for [`Result<T, CetologiaError>`].

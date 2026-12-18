@@ -153,8 +153,9 @@ fn parse_sse_event_logs_warn_and_returns_full_error_chain() -> Result<()> {
         return Err("expected Some(Err(_)) from parse_sse_event".into());
     };
     assert!(client_err.to_string().starts_with("Stream error: "));
-    let CetologiaError::Stream(msg) = client_err else {
-        return Err(format!("expected CetologiaError::Stream, got {client_err:?}").into());
+    assert!(client_err.is_transient_stream_error());
+    let CetologiaError::StreamTransport(msg) = client_err else {
+        return Err(format!("expected CetologiaError::StreamTransport, got {client_err:?}").into());
     };
     assert_eq!(
         msg,
@@ -185,5 +186,54 @@ fn parse_sse_event_logs_warn_and_returns_full_error_chain() -> Result<()> {
         "expected root cause in logs: {logs}"
     );
 
+    Ok(())
+}
+
+#[test]
+fn parse_sse_event_classifies_max_line_length_as_protocol() -> Result<()> {
+    let parsed = CetologiaClient::parse_sse_event(Err(LinesCodecError::MaxLineLengthExceeded));
+
+    let Some(Err(err)) = parsed else {
+        return Err("expected Some(Err(_)) from parse_sse_event".into());
+    };
+    assert!(!err.is_transient_stream_error());
+    let CetologiaError::StreamProtocol(msg) = err else {
+        return Err(format!("expected CetologiaError::StreamProtocol, got {err:?}").into());
+    };
+    assert_eq!(msg, "max line length exceeded");
+    Ok(())
+}
+
+#[test]
+fn parse_sse_event_classifies_invalid_data_io_as_transport() -> Result<()> {
+    let err = LinesCodecError::Io(io::Error::new(
+        io::ErrorKind::InvalidData,
+        "Unable to decode input as UTF8",
+    ));
+
+    let parsed = CetologiaClient::parse_sse_event(Err(err));
+
+    let Some(Err(err)) = parsed else {
+        return Err("expected Some(Err(_)) from parse_sse_event".into());
+    };
+    assert!(err.is_transient_stream_error());
+    assert!(matches!(err, CetologiaError::StreamTransport(_)));
+    Ok(())
+}
+
+#[test]
+fn parse_sse_event_maps_malformed_json_to_json_error() -> Result<()> {
+    let event = ServerSentEvent {
+        data: Some("{not json".into()),
+        ..Default::default()
+    };
+
+    let parsed = CetologiaClient::parse_sse_event(Ok(event));
+
+    let Some(Err(err)) = parsed else {
+        return Err("expected Some(Err(_)) from parse_sse_event".into());
+    };
+    assert!(!err.is_transient_stream_error());
+    assert!(matches!(err, CetologiaError::Json(_)));
     Ok(())
 }
