@@ -101,7 +101,7 @@ impl CetologiaClient {
             Ok(ev) => ev,
             Err(e) => {
                 tracing::warn!(error = ?e, "SSE stream error");
-                return Some(Err(CetologiaError::Stream(format_lines_codec_error(&e))));
+                return Some(Err(lines_codec_error_to_client_error(&e)));
             }
         };
 
@@ -221,6 +221,23 @@ impl CetologiaClientBuilder {
             base_url: self.base_url,
             client,
         }
+    }
+}
+
+/// Classifies a [`LinesCodecError`] into a [`CetologiaError`].
+///
+/// `Io` errors with `ErrorKind::InvalidData` (non-UTF-8 line) and
+/// `MaxLineLengthExceeded` are `StreamProtocol`; every other `Io` error is
+/// `StreamTransport`.
+fn lines_codec_error_to_client_error(err: &LinesCodecError) -> CetologiaError {
+    let message = format_lines_codec_error(err);
+    match err {
+        // `LinesCodec` reports non-UTF-8 lines as `InvalidData`; a retry would hit the same bytes.
+        LinesCodecError::Io(io_err) if io_err.kind() == std::io::ErrorKind::InvalidData => {
+            CetologiaError::StreamProtocol(message)
+        }
+        LinesCodecError::Io(_) => CetologiaError::StreamTransport(message),
+        LinesCodecError::MaxLineLengthExceeded => CetologiaError::StreamProtocol(message),
     }
 }
 

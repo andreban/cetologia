@@ -123,7 +123,7 @@ impl Decoder for ServerSentEventsCodec {
         src: &mut tokio_util::bytes::BytesMut,
     ) -> std::result::Result<Option<Self::Item>, Self::Error> {
         // First drain all complete events currently in src
-        while let Some(frame) = self.decode(src)? {
+        if let Some(frame) = self.decode(src)? {
             return Ok(Some(frame));
         }
 
